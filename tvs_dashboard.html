@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TVS Service Bot - Admin Dashboard (Demo)</title>
+  <style>
+    :root{--primary:#1b3c87;--accent:#ff7a00;--card:#ffffff}
+    body{font-family:Inter, system-ui, Arial, sans-serif;background:#f3f6fb;margin:0;color:#0f172a}
+    header{background:linear-gradient(90deg,var(--primary),#2b5fb0);color:#fff;padding:18px 24px}
+    .container{max-width:1100px;margin:20px auto;padding:0 16px}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:16px}
+    .card{background:var(--card);padding:16px;border-radius:12px;box-shadow:0 6px 18px rgba(6,8,15,0.06)}
+    h2{margin:0 0 10px 0;color:var(--primary)}
+    button{background:var(--primary);color:#fff;border:0;padding:10px 12px;border-radius:8px;cursor:pointer}
+    .muted{color:#64748b;font-size:13px}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    .flow{display:flex;gap:12px;align-items:center;justify-content:space-between}
+    .bubble{background:#eef2ff;padding:10px;border-radius:10px;min-width:90px;text-align:center}
+    .lang-pill{padding:6px 10px;border-radius:20px;border:1px solid #e6eefc;background:#fff}
+    .log{background:#0b1220;color:#e6f0ff;padding:10px;border-radius:8px;height:200px;overflow:auto;font-family:monospace;font-size:13px}
+    input,select{padding:8px;border-radius:8px;border:1px solid #dbe7ff}
+    .small{font-size:13px}
+
+    /* simple pulse animation for call retry */
+    .pulse{animation:pulse 1.6s infinite}
+    @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(27,60,135,0.2)}70%{box-shadow:0 0 0 16px rgba(27,60,135,0)}100%{box-shadow:0 0 0 0 rgba(27,60,135,0)}}
+
+    /* animated connecting line */
+    .connector{height:6px;background:linear-gradient(90deg,var(--primary),#7aa7ff);border-radius:999px;overflow:hidden}
+    .connector::after{content:'';display:block;height:6px;width:30%;background:rgba(255,255,255,0.25);animation:move 2s linear infinite}
+    @keyframes move{0%{transform:translateX(-100%)}100%{transform:translateX(400%)}}
+
+    /* responsive */
+    @media(max-width:900px){.grid{grid-template-columns:1fr}
+      header{text-align:center}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <h1>TVS Auto Rickshaw Service Bot — Admin Dashboard (Demo)</h1>
+      <div class="muted">Maharashtra region • Text & Voice bot • Demo front-end + implementation notes</div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="grid">
+      <div>
+        <div class="card">
+          <h2>Realtime Controls</h2>
+          <p class="muted">Use the buttons below to simulate the bot behavior. This demo uses browser audio and simulated API calls.</p>
+          <div style="display:flex;gap:12px;margin-bottom:12px;flex-wrap:wrap">
+            <button id="fetchDbBtn">Fetch Database</button>
+            <button id="callBtn">Call Customer</button>
+            <button id="smsBtn">Send SMS</button>
+            <button id="uploadBtn">Upload CSV</button>
+            <button id="retryBtn" class="pulse">Retry Failed Calls</button>
+          </div>
+
+          <div style="display:flex;gap:12px;align-items:center;margin-top:10px">
+            <div>
+              <label class="small">Selected Customer</label><br/>
+              <select id="customerSelect"></select>
+            </div>
+            <div>
+              <label class="small">Simulate Language</label><br/>
+              <select id="langSelect">
+                <option value="en">English</option>
+                <option value="hi">Hindi</option>
+                <option value="mr">Marathi</option>
+              </select>
+            </div>
+            <div>
+              <label class="small">Call Type</label><br/>
+              <select id="callType">
+                <option value="voice">Voice</option>
+                <option value="sms">SMS</option>
+              </select>
+            </div>
+          </div>
+
+          <hr style="margin:12px 0"/>
+
+          <h2>Process Flow</h2>
+          <div class="flow" style="margin-bottom:8px">
+            <div class="bubble">DB</div>
+            <div style="flex:1;margin:0 8px">
+              <div class="connector"></div>
+            </div>
+            <div class="bubble">Bot</div>
+            <div style="flex:1;margin:0 8px">
+              <div class="connector"></div>
+            </div>
+            <div class="bubble">Customer</div>
+          </div>
+
+          <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+            <div class="lang-pill">Greeting → Language Choice → Confirm → Book → Assign</div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <h2>Conversation Scripts (Templates)</h2>
+          <p class="muted">These templates are used by the bot — they will be localized before making the call.</p>
+          <details>
+            <summary><b>English</b></summary>
+            <pre class="small">Hi {{name}}, this is TVS Service. Your auto rickshaw ({{vehicle_no}}) service is due. Which day works for you? Say: Monday, Tuesday, or give a date. If call drops, we'll call again.</pre>
+          </details>
+          <details>
+            <summary><b>Hindi</b></summary>
+            <pre class="small">नमस्ते {{name}}, यह TVS सर्विस है। आपकी ऑटो रिक्शा ({{vehicle_no}}) की सर्विस समय पर है। कृपया बताइए कौन सा दिन ठीक रहेगा? अगर कॉल कटे तो हम फिर कॉल करेंगे।</pre>
+          </details>
+          <details>
+            <summary><b>Marathi</b></summary>
+            <pre class="small">नमस्कार {{name}}, हा TVS सर्विस आहे. आपल्या ऑटो ({{vehicle_no}}) ची सर्विस वेळ आली आहे. कृपया सांगा कोणता दिवस योग्य आहे? कॉल बंद झाल्यास आम्ही पुन्हा कॉल करू.</pre>
+          </details>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <h2>Assigned Servicemen (Auto-assign Rules)</h2>
+          <ul class="muted">
+            <li>Round-robin within customer's zone (pincode/district)</li>
+            <li>If preferred timeslot unavailable, assign nearest available within 24 hours</li>
+            <li>Notify serviceman via SMS and in-app notification</li>
+          </ul>
+        </div>
+      </div>
+
+      <aside>
+        <div class="card">
+          <h2>Logs</h2>
+          <div id="log" class="log">Ready...
+
+</div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h2>Quick Setup (Backend)</h2>
+          <p class="muted">Two example server snippets — choose Node.js (Express) or Python (Flask). Store API keys in <code>.env</code>.</p>
+          <details>
+            <summary>Node.js (Express) — Basic API</summary>
+            <pre class="small">// server.js
+const express = require('express')
+const bodyParser = require('body-parser')
+const app = express()
+app.use(bodyParser.json())
+
+// load env: TWILIO_*, DATABASE_*
+
+app.get('/api/customers', async(req,res)=>{
+  // query DB and return customers
+  res.json([{id:1,name:'Ravi',phone:'+91...',vehicle_no:'MH01AB1234',zone:'Pune'}])
+})
+
+app.post('/api/book', async(req,res)=>{
+  // body: {customerId, date, servicemanId}
+  // write appointment to DB and notify
+  res.json({ok:true,appointmentId:123})
+})
+
+app.listen(3000,()=>console.log('Server up'))
+</pre>
+          </details>
+
+          <details>
+            <summary>Python (Flask) — Basic API</summary>
+            <pre class="small"># app.py
+from flask import Flask,request,jsonify
+app = Flask(__name__)
+
+@app.route('/api/customers')
+def customers():
+    return jsonify([{'id':1,'name':'Ravi','phone':'+91...','vehicle_no':'MH01AB1234','zone':'Pune'}])
+
+@app.route('/api/book',methods=['POST'])
+def book():
+    data = request.json
+    # save to DB
+    return jsonify({'ok':True,'appointmentId':123})
+
+if __name__ == '__main__':
+    app.run(port=3000)
+</pre>
+          </details>
+
+          <hr/>
+          <h3>API Keys & Services</h3>
+          <ul class="muted">
+            <li>Voice/SMS: Twilio / Exotel (Twilio recommended for global docs)</li>
+            <li>NLU / Bot: Dialogflow (telephony integration) or OpenAI (text generation + TTS)</li>
+            <li>Text-to-Speech: Google Cloud TTS / Amazon Polly / Twilio TTS</li>
+          </ul>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h2>Database Upload</h2>
+          <p class="muted">Upload CSV with columns: name,phone,vehicle_no,service_due,zone,language_pref</p>
+          <input type="file" id="csvFile" accept=".csv" />
+          <div style="margin-top:8px">
+            <button id="parseCsvBtn">Parse CSV (Demo)</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h2>Appointment Confirmation</h2>
+          <p class="muted">When appointment is booked, the UI will show confirmation and send SMS + call confirmation.</p>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <input id="dateInput" type="date" />
+            <button id="confirmBtn">Confirm Appointment</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>How retry logic works</h2>
+      <ol class="muted">
+        <li>Attempt call once.</li>
+        <li>If disconnected or no answer, retry after 10 minutes (configurable).</li>
+        <li>After 3 failed attempts, send SMS and schedule next-day retry.</li>
+      </ol>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>Conversion Notes — React / Flutter</h2>
+      <ul class="muted">
+        <li>React: split UI into Dashboard, CustomerList, ConversationPanel components. Use React Query for data fetching.</li>
+        <li>Flutter: create pages for Admin, Customer Detail, and use provider/riverpod for state. Use Twilio REST API for calls.</li>
+      </ul>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>Security & Deployment</h2>
+      <ul class="muted">
+        <li>Store secrets in environment variables or secret manager.</li>
+        <li>Use HTTPS and restrict API endpoints with API keys / JWT for the admin panel.</li>
+        <li>Deploy backend on Heroku / Railway / AWS and front-end as static site or Vercel.</li>
+      </ul>
+    </div>
+  </main>
+
+  <script>
+    // Demo front-end logic (pure JS) — this simulates DB + bot flow
+    const customers = [
+      {id:1,name:'Ramesh Patil',phone:'+919876543210',vehicle_no:'MH12AB1234',zone:'Pune',language_pref:'mr',service_due:'2025-12-15'},
+      {id:2,name:'Suresh Kumar',phone:'+919812345678',vehicle_no:'MH14CD5678',zone:'Mumbai',language_pref:'hi',service_due:'2025-12-10'},
+      {id:3,name:'Anil Sharma',phone:'+919700112233',vehicle_no:'MH01EF9999',zone:'Nagpur',language_pref:'en',service_due:'2025-12-05'}
+    ]
+
+    const logEl = document.getElementById('log')
+    const select = document.getElementById('customerSelect')
+    const langSelect = document.getElementById('langSelect')
+
+    function appendLog(text){
+      const ts = new Date().toLocaleTimeString()
+      logEl.textContent += `
+[${ts}] ${text}`
+      logEl.scrollTop = logEl.scrollHeight
+    }
+
+    function populate(){
+      select.innerHTML = ''
+      customers.forEach(c=>{
+        const opt = document.createElement('option')
+        opt.value = c.id
+        opt.textContent = `${c.name} — ${c.vehicle_no} — ${c.zone}`
+        select.appendChild(opt)
+      })
+    }
+    populate()
+
+    document.getElementById('fetchDbBtn').addEventListener('click',()=>{
+      appendLog('Fetched customers from DB (demo) — count: '+customers.length)
+    })
+
+    function speak(text,lang='en'){
+      // demo TTS (browser) — map lang codes to voices roughly
+      const utter = new SpeechSynthesisUtterance(text)
+      utter.lang = (lang==='hi')? 'hi-IN' : (lang==='mr')? 'mr-IN' : 'en-IN'
+      speechSynthesis.speak(utter)
+    }
+
+    async function runConversation(c,mode='voice',overrideLang=null){
+      const lang = overrideLang || c.language_pref || 'en'
+      appendLog(`Starting call to ${c.name} (${c.phone}) — mode: ${mode} — lang: ${lang}`)
+
+      // greet
+      const greet = (lang==='hi')? `नमस्ते ${c.name}` : (lang==='mr')? `नमस्कार ${c.name}` : `Hello ${c.name}`
+      const intro = (lang==='hi')? `यह TVS सर्विस है। आपकी ऑटो रिक्शा (${c.vehicle_no}) की सर्विस समय पर है।` :
+                    (lang==='mr')? `हा TVS सर्विस आहे. आपल्या ऑटो (${c.vehicle_no}) ची सर्विस वेळ आली आहे.` :
+                    `This is TVS Service. Your auto rickshaw (${c.vehicle_no}) service is due.`
+
+      // ask preferred day
+      const askDay = (lang==='hi')? `कृपया बताइए किस दिन आप उपलब्ध हैं?` : (lang==='mr')? `कृपया सांगा कोणता दिवस योग्य आहे?` : `Please tell us which day works for you or say a date.`
+
+      if(mode==='voice'){
+        speak(`${greet}. ${intro} ${askDay}`,lang)
+      } else {
+        appendLog(`SMS -> ${c.phone}: ${greet}. ${intro} ${askDay}`)
+      }
+
+      // simulate user response and booking
+      await new Promise(r=>setTimeout(r,2500))
+      const simulatedResponse = 'Tomorrow'
+      appendLog(`Customer replied: ${simulatedResponse}`)
+
+      // assign serviceman
+      const serviceman = {id:101,name:'Mahesh',phone:'+919900112233'}
+      appendLog(`Assigned serviceman ${serviceman.name} (ID ${serviceman.id})`)
+
+      // confirm
+      const confirmText = (lang==='hi')? `आपकी अपॉइंटमेंट ${simulatedResponse} के लिए पक्की की गई है।` : (lang==='mr')? `तुमची अपॉईंटमेंट ${simulatedResponse} साठी नोंद झाली आहे.` : `Your appointment for ${simulatedResponse} is confirmed.`
+      if(mode==='voice') speak(confirmText,lang)
+      appendLog(`Appointment confirmed for ${c.name} — ${simulatedResponse}`)
+    }
+
+    document.getElementById('callBtn').addEventListener('click',async()=>{
+      const id = Number(select.value)
+      const c = customers.find(x=>x.id===id)
+      const mode = document.getElementById('callType').value
+      const overrideLang = document.getElementById('langSelect').value
+      try{
+        await runConversation(c,mode,overrideLang)
+      }catch(e){appendLog('Error during call: '+e.message)}
+    })
+
+    document.getElementById('smsBtn').addEventListener('click',()=>{
+      const id = Number(select.value)
+      const c = customers.find(x=>x.id===id)
+      appendLog(`Sending SMS to ${c.phone} — "Your TVS service is due for ${c.vehicle_no}. Reply with preferred day."`)
+    })
+
+    document.getElementById('retryBtn').addEventListener('click',()=>{
+      appendLog('Retrying failed calls (demo)')
+    })
+
+    document.getElementById('parseCsvBtn').addEventListener('click',()=>{
+      appendLog('CSV parsed and customers added (demo).')
+    })
+
+    document.getElementById('confirmBtn').addEventListener('click',()=>{
+      const date = document.getElementById('dateInput').value
+      appendLog('Appointment manually confirmed for '+date)
+    })
+
+    // simple auto-retry simulation (if you want to test it automatically uncomment)
+    // setInterval(()=>{appendLog('Background worker: checking for due services...')},60000)
+  </script>
+</body>
+</html>
